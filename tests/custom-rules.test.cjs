@@ -6,7 +6,9 @@ const moduleRoot = process.env.SELENIUM_MODULE_ROOT || 'selenium-webdriver';
 const {Builder,By} = require(moduleRoot);
 const firefox = require(moduleRoot+'/firefox');
 async function main() {
-  const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html;charset=utf-8');res.end(fixture.replaceAll('window.location.reload()', 'window.savedReload=true'));});
+  const page=fixture.replaceAll('window.location.reload()', 'window.savedReload=true')
+    .replace("if(method==='read'){", "if(method==='read'){if(window.delayRead) await new Promise(r=>window.finishRead=r);");
+  const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html;charset=utf-8');res.end(page);});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   let driver;
   try {
@@ -34,6 +36,14 @@ async function main() {
     await driver.wait(()=>driver.executeScript('return window.ready||false'),3000);
     await driver.executeScript('files["/etc/dnscrypt-proxy2/forwarding-rules.txt"]="example.test 127.0.0.1:5300"');
     await driver.findElement(By.css('#tab-rules a')).click();
+    const loadRules=await driver.findElement(By.xpath('//div[@id="panel-rules"]//button[text()="Загрузить файл"]'));
+    await driver.executeScript('window.delayRead=true');
+    await loadRules.click();
+    await driver.wait(()=>driver.executeScript('return !!window.finishRead'),3000);
+    await driver.executeScript("const p=document.querySelector('#panel-rules input[type=text]');p.value='/etc/dnscrypt-proxy2/other.txt';p.dispatchEvent(new Event('input'));window.finishRead()");
+    await driver.wait(()=>driver.executeScript('return document.getElementById("notifications").textContent.includes("Загрузите файл заново")'),3000);
+    assert.equal(await driver.findElement(By.css('#panel-rules textarea')).isEnabled(),false);
+    await driver.executeScript("window.delayRead=false;const p=document.querySelector('#panel-rules input[type=text]');p.value='/etc/dnscrypt-proxy2/forwarding-rules.txt';p.dispatchEvent(new Event('input'))");
     await driver.findElement(By.xpath('//div[@id="panel-rules"]//button[text()="Загрузить файл"]')).click();
     await driver.wait(()=>driver.executeScript('return !document.querySelector("#panel-rules textarea").disabled'),3000);
     await driver.findElement(By.xpath('//div[@id="panel-rules"]//button[text()="Использовать этот файл для инстанса"]')).click();

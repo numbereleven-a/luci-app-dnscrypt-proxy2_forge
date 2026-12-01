@@ -47,6 +47,15 @@ async function main() {
     assert.match(await feedback.getText(),/ещё не сохранены/);
     assert.equal(await feedback.getAttribute('role'),'status');
     assert.equal(await driver.executeScript('return writes.length'),0,'Selecting servers does not save configuration');
+    await driver.findElement(By.css('#tab-general a')).click();
+    for (const field of ['server_names','disabled_server_names']) {
+      const input=await driver.findElement(By.css('[name="'+field+'"]'));
+      await input.findElement(By.xpath('following-sibling::button')).click();
+      await driver.wait(()=>driver.executeScript('return document.querySelectorAll("#modal .server-row").length===2'),3000);
+      await driver.findElement(By.css('#modal .cbi-button-save')).click();
+      assert.equal(await input.getAttribute('value'),field==='server_names'?'resolver-one':'');
+    }
+    await driver.findElement(By.css('#tab-catalog a')).click();
     await first.click();
     await driver.findElement(By.xpath('//div[@id="catalog-results"]//button[text()="Добавить в список"]')).click();
     assert.match(await feedback.getText(),/Выбор очищен/);

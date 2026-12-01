@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '../htdocs/luci-static/resources/dnscrypt-forge-v13r8.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../htdocs/luci-static/resources/dnscrypt-forge-v13r9.js'), 'utf8');
 class BaseClass {
   static extend(properties) {
     class Child extends this {}
@@ -30,6 +30,8 @@ assert.ok(rows.every(row => row.running && !row.shared));
 rows = forge.discover({ 'dnscrypt-proxy': services['dnscrypt-proxy'] }, { 'dnscrypt-proxy-backup': script(backup) });
 assert.equal(rows[1].running, false);
 assert.equal(rows.length, 2);
+const mixedService = { instances: { dns: instance(config), helper: { command: ['/usr/bin/logger'] } } };
+assert.equal(forge.discover({'dnscrypt-proxy': mixedService}, {})[0].shared, true);
 rows = forge.discover({ 'dnscrypt-proxy': { instances: { a: instance(config), b: instance(backup, false) } } }, {});
 assert.ok(rows.every(row => row.shared));
 assert.equal(rows[1].running, false);
@@ -56,7 +58,7 @@ assert.equal(forge.parseToml(forge.updateToml('proxy = "old"\n', { proxy: 'a\\b"
 assert.throws(() => forge.updateToml('server_names = [\n', { server_names: [] }));
 
 // Exercise the actual view handlers with a DOM containing the editable fields.
-const viewSource = fs.readFileSync(path.join(__dirname, '../htdocs/luci-static/resources/view/dnscrypt-proxy2-forge/dnscrypt-proxy2-v13r8.js'), 'utf8');
+const viewSource = fs.readFileSync(path.join(__dirname, '../htdocs/luci-static/resources/view/dnscrypt-proxy2-forge/dnscrypt-proxy2-v13r9.js'), 'utf8');
 const elements = {};
 const form = { querySelectorAll: () => Object.values(elements).filter(el => el.name) };
 const files = { [config]: toml, [backup]: toml.replace('5300', '5400') };

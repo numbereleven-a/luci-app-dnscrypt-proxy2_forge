@@ -6,7 +6,7 @@ A LuCI interface for DNSCrypt-Proxy 2 with **multiple instance support**, **deta
 
 Based on [ewgen198409/luci-app-dnscrypt-proxy2](https://github.com/ewgen198409/luci-app-dnscrypt-proxy2), upstream revision [`b9978fe`](https://github.com/ewgen198409/luci-app-dnscrypt-proxy2/tree/b9978fe2f448e8fb7a6aaa03762f97f1c293daba). Compared with the original interface, Forge adds independent management of multiple DNSCrypt instances, detailed startup and restart output, safer configuration saving, custom DNS stamps, rule-file editors with Undo/Redo and saved versions, and a searchable resolver catalog.
 
-Current version: **1.3-r8**. Tested on **OpenWrt 24.10.1**, **GL.iNet GL-MT6000**, mediatek/filogic, aarch64_cortex-a53. Installation and correct operation of the earlier **0.1.3-r1** IPK on **OpenWrt 23.05.5** have also been verified. A separate **APK build for OpenWrt 25.12.5** is available; its package contents are verified, but router runtime testing is pending.
+Current version: **1.3-r9**. Tested on **OpenWrt 24.10.1**, **GL.iNet GL-MT6000**, mediatek/filogic, aarch64_cortex-a53. Installation and correct operation of the earlier **0.1.3-r1** IPK on **OpenWrt 23.05.5** have also been verified. A separate **APK build for OpenWrt 25.12.5** is available; its package contents are verified, but router runtime testing is pending.
 
 ![Instance overview with autostart status, service operation output and rule-file editor](docs/images/overview.jpg)
 
@@ -27,14 +27,14 @@ Current version: **1.3-r8**. Tested on **OpenWrt 24.10.1**, **GL.iNet GL-MT6000*
 Download the ZIP for your OpenWrt version from [Releases](https://github.com/numbereleven-a/luci-app-dnscrypt-proxy2_forge/releases) and extract it. Each archive contains the package, `SHA256SUMS`, documentation, and license files. For OpenWrt 24.10.1, verify the extracted IPK checksum and transfer it to the router.
 
 ```sh
-opkg install /tmp/luci-app-dnscrypt-proxy2-forge_1.3-r8_all.ipk
+opkg install /tmp/luci-app-dnscrypt-proxy2-forge_1.3-r9_all.ipk
 /etc/init.d/rpcd reload
 ```
 
 For OpenWrt **25.12.5**, extract the corresponding ZIP and verify its APK against `SHA256SUMS`, then install:
 
 ```sh
-apk add --allow-untrusted /tmp/luci-app-dnscrypt-proxy2-forge-1.3-r8.apk
+apk add --allow-untrusted /tmp/luci-app-dnscrypt-proxy2-forge-1.3-r9.apk
 /etc/init.d/rpcd reload
 ```
 
@@ -86,7 +86,7 @@ node tests/multi-instance.test.cjs
 node tests/browser.test.cjs
 node tests/security-render.test.cjs
 lua tests/rpc-logs.test.lua root/usr/libexec/rpcd/dnscrypt-forge
-python scripts/verify-package.py /path/to/luci-app-dnscrypt-proxy2-forge_1.3-r8_all.ipk
+python scripts/verify-package.py /path/to/luci-app-dnscrypt-proxy2-forge_1.3-r9_all.ipk
 ```
 
 Browser checks require `selenium-webdriver`, Firefox, and geckodriver. Override their locations with `SELENIUM_MODULE_ROOT`, `FIREFOX_BINARY`, and `GECKODRIVER`. RPC checks require Lua 5.1, `luci.jsonc`, and `ubus`.
@@ -95,7 +95,7 @@ To build an APK with the **OpenWrt 25.12.5 mediatek/filogic SDK**:
 
 ```sh
 sh scripts/build-openwrt-25.12.5.sh /path/to/openwrt-sdk-25.12.5-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
-python scripts/verify-apk-package.py /path/to/luci-app-dnscrypt-proxy2-forge-1.3-r8.apk /path/to/sdk/staging_dir/host/bin/apk
+python scripts/verify-apk-package.py /path/to/luci-app-dnscrypt-proxy2-forge-1.3-r9.apk /path/to/sdk/staging_dir/host/bin/apk
 ```
 
 APK artifacts are saved under `artifacts/1.3/openwrt-25.12.5-aarch64_cortex-a53/`. The APK verifier requires Linux and apk-tools 3 from the SDK.

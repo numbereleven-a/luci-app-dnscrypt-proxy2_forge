@@ -6,7 +6,7 @@ const moduleRoot = process.env.SELENIUM_MODULE_ROOT || 'selenium-webdriver';
 const {Builder,By} = require(moduleRoot);
 const firefox = require(moduleRoot+'/firefox');
 const feedbackFixture=fixture.replace('app.load().then', `
-files[primary] += "\\n[static.preset-one]\\nstamp = 'sdns://AAAA'\\n[static.preset-two]\\nstamp = 'sdns://BBBB'\\n";
+files[primary] += "\\n[static.'preset-one']\\nstamp = 'sdns://AAAA'\\n[static.\\"preset-two\\"]\\nstamp = 'sdns://BBBB'\\n";
 files[primary] = "cloaking_rules = '/etc/dnscrypt-proxy2/cloaking-rules.txt'\\n" + files[primary];
 app.load().then`);
 async function main() {
@@ -34,14 +34,13 @@ async function main() {
     await driver.findElement(By.xpath('//*[@id="custom-servers"]/div/div[1]/button[text()="Изменить"]')).click();
     assert.equal(await driver.findElement(By.id('custom-server-selection')).getAttribute('value'),'preset-one');
     assert.equal(await inputs[1].getAttribute('value'),'sdns://AAAA');
-    await driver.executeScript("const s=document.getElementById('custom-server-selection');s.value='';s.dispatchEvent(new Event('change'))");
-    assert.equal(await inputs[1].getAttribute('value'),'');
-    await inputs[0].sendKeys('xbox-doh');
+    await inputs[1].clear();
     await inputs[1].sendKeys('sdns://AgcAAAAAAAAAAAALeGJveC1kbnMucnUKL2Rucy1xdWVyeQ');
     await driver.findElement(By.xpath('//button[text()="Сохранить кастомный сервер"]')).click();
     await driver.wait(()=>driver.executeScript('return window.savedReload||false'),3000);
     const config=await driver.executeScript('return files[Object.keys(files)[0]]');
-    assert.match(config,/\[static\.xbox-doh\]\nstamp = "sdns:\/\/Agc/);
+    assert.match(config,/\[static\.'preset-one'\]\nstamp = "sdns:\/\/Agc/);
+    assert.ok(!config.includes('[static.preset-one]'));
     assert.ok(config.includes('[sources.public]'));
     assert.ok(config.includes('&region=eu </textarea>'));
     assert.equal(await driver.executeScript('return commands.length'),0,'Saving a custom server does not restart DNS');

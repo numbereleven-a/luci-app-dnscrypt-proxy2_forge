@@ -39,7 +39,8 @@ function discover(services, scripts) {
 			instance: instanceName, config: config, running: false, pid: null });
 	});
 	result.forEach(function(row) {
-		row.shared = result.filter(function(other) { return other.service === row.service; }).length > 1;
+		var instances = (services[row.service] || {}).instances || {};
+		row.shared = Object.keys(instances).some(function(name) { return name !== row.instance; });
 	});
 	return result.sort(function(a, b) {
 		if (a.service !== b.service) {

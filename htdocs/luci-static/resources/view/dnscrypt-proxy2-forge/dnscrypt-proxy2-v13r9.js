@@ -5,7 +5,7 @@
 'require poll';
 'require rpc';
 'require ui';
-'require dnscrypt-forge-v13r8 as forge';
+'require dnscrypt-forge-v13r9 as forge';
 
 var CONFIG_FILE, INIT_SCRIPT, selectedInstance, allInstances = [], loadedConfig = '';
 var originalFields = {};
@@ -71,10 +71,18 @@ function checkedExec(path, args) {
 	});
 }
 
-function control(action) {
+function withServiceAction(operation) {
 	if (selectedInstance.shared) return Promise.reject(new Error(i18n('This service controls multiple instances. Use SSH for service actions.')));
 	if (actionBusy) return Promise.reject(new Error(i18n('An operation is already in progress.')));
 	setActionBusy(true);
+	return Promise.resolve().then(operation).finally(function() { setActionBusy(false); });
+}
+
+function control(action) {
+	return withServiceAction(function() { return runServiceAction(action); });
+}
+
+function runServiceAction(action) {
 	var panel = document.getElementById('operation-output');
 	if (panel) panel.textContent = '';
 	operationText(selectedInstance.service + ': ' + action);
@@ -117,7 +125,7 @@ function control(action) {
 	}).catch(function(error) {
 		operationText(i18n('Error') + ': ' + error.message);
 		throw error;
-	}).finally(function() { setActionBusy(false); });
+	});
 }
 
 function writeConfig(content) {
@@ -970,11 +978,29 @@ function historyEditor(textarea, path, initial) {
     reset:function(value){lastTyping=0;baseline=value;textarea.value=value;states=[{value:value,start:0,end:0}];index=0;refresh();},
     saved:function(value){lastTyping=0;baseline=value;}, record:record};
 }
+function tableHeader(line) {
+  var header = line.match(/^\s*\[((?:"(?:\\.|[^"\\])*"|'[^']*'|[^\]"'])*)\]\s*(?:#.*)?$/);
+  if (header) return header[1].trim();
+  return /^\s*\[\[/.test(line) ? '[]' : null;
+}
+
+function staticServerName(section) {
+  if (!section) return null;
+  var parts = section.match(/^(?:static|'static'|"static")\s*\.\s*(?:([A-Za-z0-9_-]+)|'([^']*)'|"((?:\\.|[^"\\])*)")$/);
+  if (!parts) return null;
+  if (parts[3] === undefined) return parts[1] || parts[2];
+  return parts[3].replace(/\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|(["\\bfnrt]))/g, function(escape, short, long, simple) {
+    if (simple) return JSON.parse('"' + escape + '"');
+    var code = parseInt(short || long, 16);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : escape;
+  });
+}
+
 function sectionValue(content, section, key) {
   var current='', result;
   content.split('\n').forEach(function(line) {
-    var header=line.match(/^\s*\[([^\]]+)\]\s*(?:#.*)?$/);
-    if (header) current=header[1];
+    var header = tableHeader(line);
+    if (header !== null) current = header;
     if (current===section && new RegExp('^\\s*'+key+'\\s*=').test(line)) result=forge.parseToml(line)[key];
   });
   return result;
@@ -983,9 +1009,9 @@ function sectionUpdate(content, section, key, value) {
   if (!section) { var updates={};updates[key]=value;return forge.updateToml(content,updates); }
   var lines=content.split('\n'), start=-1, end=lines.length;
   for (var i=0;i<lines.length;i++) {
-    var header=lines[i].match(/^\s*\[([^\]]+)\]/);
-    if (header && start>=0) {end=i;break;}
-    if (header && header[1]===section) start=i;
+    var header = tableHeader(lines[i]);
+    if (header !== null && start>=0) {end=i;break;}
+    if (header === section) start=i;
   }
   var assignment=key+' = '+JSON.stringify(value);
   if (start<0) return content.replace(/\s*$/,'')+'\n\n['+section+']\n'+assignment+'\n';
@@ -1004,9 +1030,10 @@ function staticServersPanel() {
   var stamp=textElement('input',{type:'text',placeholder:'sdns://...',style:'width:100%;font-family:monospace'});
   var list=textElement('div',{}), existing=[];
   loadedConfig.split('\n').forEach(function(line) {
-    var match=line.match(/^\s*\[static\.([A-Za-z0-9_-]+)\]\s*(?:#.*)?$/);
-    if (!match) return;
-    var server=match[1], value=sectionValue(loadedConfig,'static.'+server,'stamp') || '';
+    var section = tableHeader(line);
+    var server = staticServerName(section);
+    if (server === null) return;
+    var value = sectionValue(loadedConfig,section,'stamp') || '';
     existing.push({name:server,stamp:value});
     list.appendChild(textElement('div',{style:'margin:8px 0'},[
       textElement('strong',{},server+' '),textElement('code',{style:'display:block;overflow-wrap:anywhere;margin:6px 0'},value),textElement('button',{type:'button',class:'btn',click:function(){selection.value=server;name.value=server;stamp.value=value;}},editorLabel('Edit','Изменить')),
@@ -1014,8 +1041,8 @@ function staticServersPanel() {
         if (!window.confirm(editorLabel('Remove this custom server?','Удалить этот кастомный сервер?'))) return;
         var lines=loadedConfig.split('\n'), removing=false;
         var content=lines.filter(function(text) {
-          var h=text.match(/^\s*\[([^\]]+)\]/);
-          if(h) removing=h[1]==='static.'+server;
+          var header = tableHeader(text);
+          if (header !== null) removing = staticServerName(header) === server;
           return !removing;
         }).join('\n');
         var servers=forge.parseToml(content).server_names;
@@ -1033,8 +1060,11 @@ function staticServersPanel() {
     textElement('summary',{style:'cursor:pointer;font-weight:bold'},editorLabel('Custom servers (DNS stamps)','Кастомные серверы (DNS stamps)')),
     textElement('p',{},editorLabel('Add or edit a static server, then select its name in Server Names. Saving does not restart DNS.','Добавьте или измените сервер, затем выберите его имя в Server Names. Сохранение не перезапускает DNS.')),
     list,selection,textElement('p',{},editorLabel('Selected server name and saved DNS stamp:','Имя выбранного сервера и сохранённый DNS stamp:')),name,stamp,textElement('button',{type:'button',class:'btn',style:'margin-top:10px',click:function() {
-      if(!/^[A-Za-z0-9_-]{1,64}$/.test(name.value) || !/^sdns:\/\/[A-Za-z0-9_-]+$/.test(stamp.value)) {editorError(new Error(editorLabel('Enter a valid name and DNS stamp.','Укажите корректное имя и DNS stamp.')));return;}
-      commitEditorConfig(sectionUpdate(loadedConfig,'static.'+name.value,'stamp',stamp.value)).catch(editorError);
+      var section = loadedConfig.split('\n').map(tableHeader).find(function(header) {
+        return staticServerName(header) === name.value;
+      });
+      if ((!section && !/^[A-Za-z0-9_-]{1,64}$/.test(name.value)) || !/^sdns:\/\/[A-Za-z0-9_-]+$/.test(stamp.value)) {editorError(new Error(editorLabel('Enter a valid name and DNS stamp.','Укажите корректное имя и DNS stamp.')));return;}
+      commitEditorConfig(sectionUpdate(loadedConfig,section || 'static.'+name.value,'stamp',stamp.value)).catch(editorError);
     }},editorLabel('Save custom server','Сохранить кастомный сервер'))
   ]);
 }
@@ -1088,17 +1118,23 @@ function ruleEditorPanel(kinds) {
     textElement('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},[
       textElement('button',{type:'button',class:'btn',click:function(){run(function(){
         if(editor.dirty() && !window.confirm(i18n('Discard unsaved changes?')))return;
-        var requestedPath=path.value;
+        var requestedPath=path.value, requestedKind=kind;
+        function checkSelection() {
+          if (path.value !== requestedPath || kind !== requestedKind)
+            throw new Error(editorLabel('Rule selection changed; load the file again.', 'Выбор правил изменился. Загрузите файл заново.'));
+        }
         status.textContent=editorLabel('Checking file size…','Проверяю размер файла…');
         return fileCall('stat',requestedPath).then(function(info){
+          checkSelection();
           if(!info.editable) {
             ready=false;textarea.disabled=true;editor.reset('');
             status.textContent=editorLabel('Not loaded: ','Файл не загружен: ')+(info.size/1048576).toFixed(2)+' MiB. '+editorLabel('The web editor limit is 1024 KiB. Edit this file manually over SSH; its existing TOML reference is kept.','Лимит веб-редактора — 1024 КиБ. Правьте этот файл вручную через SSH; ссылка в TOML сохраняется.');
             throw new Error(status.textContent);
           }
-          if(path.value!==requestedPath)throw new Error(editorLabel('File path changed; load it again.','Путь изменился; загрузите файл заново.'));
           return fileCall('read',requestedPath);
-        }).then(function(result){currentPath=path.value;expected=result.content;exists=result.exists;ready=true;textarea.disabled=false;editor.reset(expected);
+        }).then(function(result){
+          checkSelection();
+          currentPath=requestedPath;expected=result.content;exists=result.exists;ready=true;textarea.disabled=false;editor.reset(expected);
           status.textContent=exists?editorLabel('Loaded. Save writes the file; restart the service separately.','Загружен. Сохранение записывает файл; перезапуск выполняется отдельно.'):editorLabel('New file: enter rules and save, then connect it to the configuration.','Новый файл: добавьте правила, сохраните, затем подключите к конфигурации.');
           return Promise.all(allInstances.map(function(instance){return fs.read(instance.config).then(function(content){var linked=sectionValue(content,kind[1],kind[2]);if(linked && linked.charAt(0)!=='/')linked=instance.config.replace(/[^/]+$/,'')+linked;return linked===currentPath?instance.id:null;}).catch(function(){return null;});})).then(function(shared){shared=shared.filter(Boolean);if(shared.length>1)status.textContent+=' '+editorLabel('Shared by: ','Общий для: ')+shared.join(', ');});
         });
@@ -1168,15 +1204,15 @@ return view.extend({
 	handleSaveApply: function() {
 		var self = this;
 		var restartNeeded = false;
-		if (actionBusy) return Promise.reject(new Error(i18n('An operation is already in progress.')));
-		if (selectedInstance.shared) return Promise.reject(new Error(i18n('This service controls multiple instances. Use SSH for service actions.')));
-		return callServiceList(selectedInstance.service).then(function(services) {
-			var service = services[selectedInstance.service];
-			var instance = service && service.instances && service.instances[selectedInstance.instance];
-			restartNeeded = !!(instance && instance.running);
-			return self.saveConfig();
-		}).then(function() {
-			if (restartNeeded) return control('restart');
+		return withServiceAction(function() {
+			return callServiceList(selectedInstance.service).then(function(services) {
+				var service = services[selectedInstance.service];
+				var instance = service && service.instances && service.instances[selectedInstance.instance];
+				restartNeeded = !!(instance && instance.running);
+				return self.saveConfig();
+			}).then(function() {
+				if (restartNeeded) return runServiceAction('restart');
+			});
 		}).then(function() {
 			showNotification(null, restartNeeded ? i18n('Configuration saved and service restarted') :
 				editorLabel('Configuration saved. Service remains stopped; use Start to apply changes.', 'Конфигурация сохранена. Сервис остаётся остановленным; нажмите Старт для применения изменений.'), 'info');
@@ -1424,11 +1460,14 @@ return view.extend({
             if(inline) document.getElementById('catalog-selection-feedback').textContent=message;
             else showNotification(null,message,'info');
         }
+		function createResolverList(id) {
+			return textElement('div', { id: id, style: 'max-height:50vh;overflow-y:auto' }, [
+				textElement('div', { style: 'padding:20px;text-align:center' }, i18n('Loading servers...'))
+			]);
+		}
+
 		function openServerSelector(inline) {
-				// Get current selected servers
-				var currentInput = document.querySelector('#dnscrypt-proxy-form input[name="server_names"]');
-				var currentServers = currentInput ? currentInput.value.split(',').map(function(s) { return s.trim(); }).filter(function(s) { return s; }) : [];
-				
+				var serverList = createResolverList(inline ? 'catalog-server-list' : 'server-list-modal');
 				// Use LuCI's showModal
 				var selectorNodes = [
 					textElement('p', { class: 'cbi-section-descr' }, i18n('Search by name or address')),
@@ -1439,19 +1478,14 @@ return view.extend({
 						placeholder: i18n('Search by name or address'),
 						input: function(e) {
 							var search = e.target.value.toLowerCase();
-							var rows = document.querySelectorAll('.server-row');
+							var rows = serverList.querySelectorAll('.server-row');
 							rows.forEach(function(row) {
 								var text = row.textContent.toLowerCase();
 								row.style.display = text.includes(search) ? '' : 'none';
 							});
 						}
 					}),
-					textElement('div', {
-						id: 'server-list-modal',
-						style: 'max-height:50vh;overflow-y:auto'
-					}, [
-						textElement('div', { style: 'padding:20px;text-align:center' }, i18n('Loading servers...'))
-					]),
+					serverList,
 					textElement('div', { style: 'margin-top:15px;display:flex;justify-content:space-between' }, [
 						textElement('button', {
 							type: 'button',
@@ -1462,7 +1496,7 @@ return view.extend({
 								if (input) {
 									// Get all selected rows using data-selected attribute
 									var selected = [];
-									var rows = document.querySelectorAll('.server-row');
+									var rows = serverList.querySelectorAll('.server-row');
 									rows.forEach(function(row) {
 										if (row.getAttribute('data-selected') === 'true') {
 											var name = row.getAttribute('data-name');
@@ -1489,8 +1523,6 @@ return view.extend({
 
 				// Load servers using fs.exec
 				loadResolvers(inline).then(function(result) {
-					var serverList = document.getElementById('server-list-modal');
-					if (!serverList) return;
 					
 					// Parse JSON from stdout
 					var servers = result;
@@ -1563,7 +1595,6 @@ return view.extend({
 					serverList.appendChild(table);
 					
 				}).catch(function(err) {
-					var serverList = document.getElementById('server-list-modal');
 					if (serverList) {
 						serverList.replaceChildren(textElement('div', { style: 'padding:20px;text-align:center;color:red' }, 
 							i18n('Error loading servers') + ': ' + (err.message || JSON.stringify(err))));
@@ -1578,10 +1609,7 @@ return view.extend({
 			class: 'btn cbi-button cbi-button-action',
 			style: 'margin-left:10px',
 			click: function() {
-				// Get current disabled servers
-				var currentInput = document.querySelector('#dnscrypt-proxy-form input[name="disabled_server_names"]');
-				var currentServers = currentInput ? currentInput.value.split(',').map(function(s) { return s.trim(); }).filter(function(s) { return s; }) : [];
-				
+				var serverList = createResolverList('server-list-modal-disabled');
 				// Use LuCI's showModal
 				var closeModal = ui.showModal(i18n('Available Servers'), [
 					textElement('p', { class: 'cbi-section-descr' }, i18n('Search by name or address')),
@@ -1592,19 +1620,14 @@ return view.extend({
 						placeholder: i18n('Search by name or address'),
 						input: function(e) {
 							var search = e.target.value.toLowerCase();
-							var rows = document.querySelectorAll('.server-row');
+							var rows = serverList.querySelectorAll('.server-row');
 							rows.forEach(function(row) {
 								var text = row.textContent.toLowerCase();
 								row.style.display = text.includes(search) ? '' : 'none';
 							});
 						}
 					}),
-					textElement('div', {
-						id: 'server-list-modal-disabled',
-						style: 'max-height:50vh;overflow-y:auto'
-					}, [
-						textElement('div', { style: 'padding:20px;text-align:center' }, i18n('Loading servers...'))
-					]),
+					serverList,
 					textElement('div', { style: 'margin-top:15px;display:flex;justify-content:space-between' }, [
 						textElement('button', {
 							type: 'button',
@@ -1615,7 +1638,7 @@ return view.extend({
 								if (input) {
 									// Get all selected rows using data-selected attribute
 									var selected = [];
-									var rows = document.querySelectorAll('.server-row');
+									var rows = serverList.querySelectorAll('.server-row');
 									rows.forEach(function(row) {
 										if (row.getAttribute('data-selected') === 'true') {
 											var name = row.getAttribute('data-name');
@@ -1639,8 +1662,6 @@ return view.extend({
 
 				// Load servers using fs.exec
 				loadResolvers(false).then(function(result) {
-					var serverList = document.getElementById('server-list-modal-disabled');
-					if (!serverList) return;
 					
 					// Parse JSON from stdout
 					var servers = result;
@@ -1713,7 +1734,6 @@ return view.extend({
 					serverList.appendChild(table);
 					
 				}).catch(function(err) {
-					var serverList = document.getElementById('server-list-modal-disabled');
 					if (serverList) {
 						serverList.replaceChildren(textElement('div', { style: 'padding:20px;text-align:center;color:red' }, 
 							i18n('Error loading servers') + ': ' + (err.message || JSON.stringify(err))));
@@ -2068,7 +2088,7 @@ return view.extend({
 			submit: ui.createHandlerFn(this, 'handleSave')
 		}, [
 			textElement('h2', {}, 'DNSCrypt-Proxy 2 Forge'),
-            textElement('p',{id:'forge-version'},[editorLabel('Version: ','Версия: '),'1.3-r8 · ',textElement('a',{href:'https://github.com/numbereleven-a/luci-app-dnscrypt-proxy2_forge',target:'_blank',rel:'noopener noreferrer'},'GitHub')]),
+            textElement('p',{id:'forge-version'},[editorLabel('Version: ','Версия: '),'1.3-r9 · ',textElement('a',{href:'https://github.com/numbereleven-a/luci-app-dnscrypt-proxy2_forge',target:'_blank',rel:'noopener noreferrer'},'GitHub')]),
 			instancePanel,
 			statusSection,
 			controlSection,
