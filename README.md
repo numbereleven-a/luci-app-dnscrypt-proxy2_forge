@@ -105,3 +105,18 @@ APK artifacts are saved under `artifacts/1.3/openwrt-25.12.5-aarch64_cortex-a53/
 Licensed under **GPL-3.0-or-later**, consistent with the upstream package metadata and README. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 Original project: [ewgen198409/luci-app-dnscrypt-proxy2](https://github.com/ewgen198409/luci-app-dnscrypt-proxy2).
+
+## ☕ Support development
+
+If you find this project useful, you can support its continued development.
+
+- **Boosty** — [boosty.to/numbereleven](https://boosty.to/numbereleven)
+- **Telegram Wallet** — USDT on the TON network
+
+![TON wallet QR code](.github/assets/TON.png)
+
+~~~
+UQCPR4mSZ_FgQ54Ng-0pHg8ZuBA3OtPQFccw9CKCyFGWBPFU
+~~~
+
+Thank you for your support!
